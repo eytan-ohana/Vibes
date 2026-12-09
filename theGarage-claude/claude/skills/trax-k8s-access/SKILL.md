@@ -7,7 +7,9 @@ description: >-
   or job, on either cloud — e.g. "why didn't this job run", "check the pod
   status", "describe this cronjob". Covers a real GKE gotcha where kubectl
   looks flaky (connection resets) when it's actually pointed at the wrong
-  (public) endpoint. Not about deploying — see trax-shipit-deploy for that.
+  (public) endpoint. Also says which identity (the traxretail.com account) and
+  which clusters to use, and what to do when a login has expired (stop and ask
+  the user to re-login). Not about deploying; see trax-shipit-deploy for that.
 ---
 
 # Getting kubectl access to theGarage's clusters
@@ -25,22 +27,92 @@ account is very likely broader than read-only. Stick to non-mutating verbs
 (`get`, `describe`, `logs`) for debugging — nothing here prevents `kubectl
 delete`/`edit`/`apply` from working if your identity is allowed to.
 
+## Identity, clusters in regular use, and re-login
+
+**Use the engineer's traxretail.com identity on both clouds.** AWS uses the
+default credentials (an IAM user on that domain); GCP uses the gcloud account on
+that domain. Do not switch to another gcloud account (for example a form.com
+one), do not run `gcloud config set account`, and do not set
+`CLOUDSDK_CORE_ACCOUNT`. Never type the account address into a command; select
+accounts through `gcloud auth list`.
+
+**Clusters in regular use** (everything else, such as the `*-web-*` clusters, is
+rarely needed; ignore it unless the task names it):
+
+| Cloud | Cluster | kubectl context |
+|---|---|---|
+| AWS | `prod-cluster` | `arn:aws:eks:us-east-1:619597279328:cluster/prod-cluster` |
+| AWS | `prod-knative` | `arn:aws:eks:us-east-1:619597279328:cluster/prod-knative` |
+| AWS | `int-pyinfra-v2` (INT) | `arn:aws:eks:us-east-1:619597279328:cluster/int-pyinfra-v2` |
+| GCP | `prod-cluster` | `gke_trax-retail_us-central1_prod-cluster` |
+| GCP | `prod-knative` | `gke_trax-retail_us-central1_prod-knative` |
+| GCP | `int-cluster` (INT) | `gke_trax-retail_us-central1_int-cluster` |
+
+Always pass `--context <name>` on every kubectl call; never change the current
+context. The old EKS `int-cluster` no longer exists; INT on AWS is
+`int-pyinfra-v2`, INT on GCP is `int-cluster`.
+
+**Access level.** Checked 2026-12-09: on AWS `int-pyinfra-v2` the account can
+patch deployments (`kubectl set env` worked). On GCP `int-cluster` and
+`prod-cluster` the traxretail account can also patch/update deployments and
+delete pods (`kubectl auth can-i` returned `yes`; it returned `no` earlier the
+same day, before write access was granted). Check `can-i` before assuming
+either way, and do not try another
+account to get around it.
+
+**Before relying on a cluster, run the quick check:**
+
+```bash
+aws sts get-caller-identity --query Arn --output text        # AWS: ARN should be the traxretail.com user
+gcloud auth list --format='value(status,account)'            # GCP: the active (*) account should be the traxretail.com one
+kubectl --context <context> --request-timeout=30s -n trax get deploy --no-headers | head -1
+```
+
+**If any of these fail because of authentication, stop and ask the user to
+re-login. Do not retry in a loop, do not switch accounts, and do not try to
+work around it.** Typical signs:
+
+- GCP: `Reauthentication failed. cannot prompt during non-interactive execution`,
+  `gke-gcloud-auth-plugin failed with exit code 1`, `getting credentials: exec:
+  executable gke-gcloud-auth-plugin failed`, `invalid_grant`, or `You do not have
+  an active account`. GCP tokens for this account expire about once a day.
+- AWS: `ExpiredToken`, `InvalidClientTokenId`, `SignatureDoesNotMatch`,
+  `Unable to locate credentials`, `The security token included in the request
+  is invalid`, or a `get-caller-identity` ARN that is not the traxretail.com user.
+- kubectl `Unauthorized` or `You must be logged in to the server` on an EKS
+  context, or a 401 from a GKE context.
+
+Tell the user which cloud failed and give them the command to run themselves:
+
+- GCP: `gcloud auth login` (opens a browser; choose the traxretail.com account).
+- AWS: refresh the credentials for the traxretail.com IAM user in
+  `~/.aws/credentials`, then confirm with `aws sts get-caller-identity`.
+
+Then wait for the user to say they have logged in, re-run the quick check, and
+continue. A `Forbidden` / `cannot patch` / `requires permission` error with a
+valid login is an authorization limit, not an expired token: report it and do not
+ask the user to re-login.
+
 ## AWS EKS clusters
 
 ```bash
 aws eks update-kubeconfig --name prod-cluster --region us-east-1
-# other clusters: int-pyinfra-v2, prod-knative
+# the clusters in regular use: prod-cluster, prod-knative, int-pyinfra-v2
 ```
-This just works if your AWS credentials/SSO session is valid. One gotcha
-shared with the GCP side: it also sets the newly-configured cluster as
-`current-context` — see the context-switching note below.
+This just works if your AWS credentials are valid (see the re-login rules above).
+One gotcha shared with the GCP side: it also sets the newly-configured cluster
+as `current-context`; see the context-switching note below. The kubeconfig
+entries usually exist already; check `kubectl config get-contexts -o name` and
+skip this command if the context is listed.
 
 ## GCP GKE clusters — the endpoint gotcha
 
 ```bash
-gcloud auth login                      # if your token expired (traxretail.com tokens do)
+gcloud auth login                      # user-run, if the traxretail.com token expired (about daily)
 gcloud container clusters get-credentials prod-cluster --region us-central1 \
   --project trax-retail --internal-ip
+# the clusters in regular use: prod-cluster, prod-knative, int-cluster
+# the contexts usually exist already; check `kubectl config get-contexts -o name` first
 ```
 
 **Always pass `--internal-ip`.** Without it, `gcloud` points kubectl at the
