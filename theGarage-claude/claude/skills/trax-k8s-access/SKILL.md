@@ -181,4 +181,4 @@ a job's config without touching kubectl, VPN, or cloud credentials at all.
 
 ## See also
 - **trax-shipit-deploy** for deploying, rolling back, or executing jobs/services.
-- **trax-architecture** for where deployment files and app code live.
+- theGarage `AGENTS.md` and `Docs/architecture/` for where deployment files and app code live.
