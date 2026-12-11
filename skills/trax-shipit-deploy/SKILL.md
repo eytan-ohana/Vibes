@@ -226,4 +226,4 @@ single-step full deploy.
   services, `SCHEDULED_JOBS_CHOICES` for jobs, `VERSION_ARGUMENTS`)
 - Deploy → Jenkins: `ShipitManager.handle_deployment` → `JenkinsAdapter.start_deployment`
 - Gradual base class: `DockerGradualDeployment` in `Trax/Deployment/Services/Base.py`
-- See also the **trax-architecture** skill for where services/APIs/jobs and their deployment files live.
+- See also theGarage (`~/dev/theGarage`, `trax-retail/garage`) `AGENTS.md` and `Docs/architecture/` for where services/APIs/jobs and their deployment files live.
