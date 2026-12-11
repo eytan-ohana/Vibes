@@ -76,4 +76,4 @@ once the pod starts.
 ## 5. Follow up
 
 Report the k8s job name and args. To check the result use `trax-k8s-access`
-(pod/job state) or the theGarage `trax-loggly` skill (filter `job_id;<k8s job name>`).
+(pod/job state) or the `trax-loggly` skill in theGarage (`~/dev/theGarage/.agents/skills/`) (filter `job_id;<k8s job name>`).

@@ -164,5 +164,5 @@ queue, there's already a job: **`QueueUtils`**
 `move_unique`, `deadq_cleaner`, `copy`, `statistic`. It supports filters (project,
 event, region), dry-run, batch size, and emits an Excel summary. Launch it as a
 job (see `LightningRecalcJob._purge_recalc_dead_queue` for an `execute_job`
-example) rather than re-implementing a poll/move loop. See theGarage `Docs/architecture/services.md`
+example) rather than re-implementing a poll/move loop. See theGarage (`~/dev/theGarage`, `trax-retail/garage`) `Docs/architecture/services.md`
 for how queue-based services consume these queues end-to-end.
